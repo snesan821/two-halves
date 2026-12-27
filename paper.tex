@@ -1,0 +1,459 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,hmargin=0.9in,vmargin=0.6in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,microtype}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Pro}{\mathbb P}
+\newcommand{\ls}{\log^{\mathrm{*}}}
+\newcommand{\lean}[1]{\textup{[Lean: \texttt{#1}]}}
+\DeclareMathSizes{10.95}{10.95}{8}{7}
+\DeclareMathSizes{10}{10}{7}{7}
+\setlength{\emergencystretch}{1em}
+\raggedbottom
+\title{Two halves are enough when an adversary deletes the bins}
+\author{Sri Nesan}
+\date{27 December 2026}
+\hypersetup{pdfauthor={Sri Nesan},pdftitle={Two halves are enough when an adversary deletes the bins}}
+\begin{document}
+\vspace*{-4.5em}
+{\let\newpage\relax\maketitle}
+\vspace{-1.5em}
+\begin{abstract}
+There are $n$ balls in $n$ bins. An adversary who sees everything deletes the bins one after another. Each time we split the balls of the deleted bin into $d$ groups of almost equal size, for example into two halves, and send every group to a random remaining bin. The recourse is the total number of moved balls.
+Fine, Kaplan and Stemmer (ICALP 2025) asked for the recourse of this scheme. Kaplan, Sapir and Stemmer (APPROX/RANDOM 2026) proved that it is $O(n)$ for $d=2$ until half of the bins are deleted, and left open what happens when the number of deletions approaches $n$.
+We show that for every $d\ge2$ the expected recourse until $r\le n/2$ bins are left is at most $105\,n\ln(n/r)$ against every adaptive adversary. No way of redistributing the balls can improve this by more than a constant factor. With probability $1-O(1/n)$ a bound of the same order holds for all $r$ at once, if $d$ is fixed. From an arbitrary start the recourse down to the last bin is $O(n\log n)$. We also find the order of the largest load that the adversary can force for $r\le n/2$. For fixed $d$ it is $\frac nr\bigl(1+\ln r/d^{\,\ls r}\bigr)$, with very large constants, where $\ls r$ is the number of logarithms that bring $r$ down to at most $1$. For two halves and a million balls we show that no bin holds $150$ balls before half of the bins are deleted, except with probability less than $0.009$.
+The proof assistant Lean has checked these results for this scheme.
+\end{abstract}
+
+\section{The question and the answer}
+
+\paragraph{An example.} A million bins hold one ball each. An opponent sees all loads and closes one bin after the other. We split the balls of each closed bin into two halves and put each half into a random open bin. When only one bin is left, how often has a ball been moved on average?
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item The opponent can force at least $13$ moves per ball, no matter how we redistribute the balls. It suffices to close a fullest bin each time.
+\item With two halves the expected number of moves per ball is at most $101$, whatever the opponent does. Except with probability one in a million it is at most $224$.
+\item As long as at least half of the bins are open, no bin ever holds $150$ or more balls, except with probability less than $0.009$. This again holds with two halves and against every opponent.
+\item In 200 simulated games against an opponent who always closes a fullest bin the number of moves per ball was between $35.8$ and $38.5$, and until half of the bins were closed no bin held more than $11$ balls. If we do not split and move all balls of a closed bin together, the same opponent gets $500{,}000$ moves per ball in the simulation.
+\end{itemize}
+The first three items are proved, and for two halves also checked by Lean, a computer program that verifies proofs line by line. Table~\ref{table} shows the course of the game.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{rr|rrr|rr}
+bins left & average & \multicolumn{3}{c|}{moves per ball so far} & \multicolumn{2}{c}{largest load so far, median (maximum)}\\
+$r$ & load & forced & simulated & proved mean & fullest deleted & fullest kept\\\hline
+\rule{0pt}{2.4ex}500,000 & 2 & 0.69 & 2.01 & 5.6 & 9 (11) & 10 (20)\\
+100,000 & 10 & 2.30 & 6.93 & 17.3 & 44 (51) & 46 (101)\\
+10,000 & 100 & 4.61 & 13.98 & 33.2 & 424 (561) & 479 (933)\\
+1,000 & 1,000 & 6.91 & 20.99 & 48.9 & 3,988 (5,173) & 4,510 (10,225)\\
+100 & 10,000 & 9.21 & 27.82 & 64.7 & 35,317 (63,933) & 40,705 (97,378)\\
+10 & 100,000 & 11.46 & 33.70 & 80.8 & 237,226 (474,876) & 278,162 (533,609)\\
+1 & 1,000,000 & 13.39 & 37.05 & 100.1 & 1,000,000 & 1,000,000
+\end{tabular}
+\caption{A million balls, one per bin, $d=2$, independent destinations. ``Forced'' is the sum in Theorem~\ref{moves}(c) and ``proved mean'' is the bound of Theorem~\ref{any}(a) against every adversary, both divided by $n$. The other columns come from 200 simulated games each. In the middle columns and under ``fullest deleted'' the adversary always deletes a fullest bin. Under ``fullest kept'' it always deletes a second fullest bin.}\label{table}
+\end{table}
+
+\paragraph{The game.} Let $n\ge2$ and $d\ge2$. At the start $n$ balls lie in $n$ bins. We consider the \emph{uniform start}, where each ball lies in an independent uniform bin, the \emph{flat start} with one ball in every bin, and arbitrary starts. In each round an \emph{adaptive adversary}, who knows the whole history, picks a bin and deletes it. The algorithm uses \emph{$d$-split}. It divides the $k$ balls of the deleted bin into $d$ groups whose sizes differ by at most one, where empty groups are allowed, and sends each group as a whole to a random bin among the $s$ survivors. The $d$ destinations are drawn after the adversary's choice, either independently and uniformly, or as $d$ different bins, uniformly among all ordered choices, as long as $s\ge d$. All results hold for both rules, and we may even change the rule from round to round.
+
+We write $r$ for the number of bins left, so $r=n-T$ after $T$ rounds. The \emph{recourse} $R_r$ is the total number of moves until $r$ bins are left, and a ball that is moved five times counts five times. Let $M_r$ be the largest load of any bin at any time until then. We bound them for all $r$, for one adversary, so $R_r$ and $M_r$ belong to the same game for all $r$. All logarithms are natural, and $\ls r$ is the number of times one has to apply $\ln$ to $r$ until the result is at most $1$. Put
+\[
+ h=\ln\tfrac32=0.405\ldots,\qquad \kappa_d=\min\{d\ln4,\;10.6\}.
+\]
+
+\begin{theorem}[all moves]\label{moves}
+Let $n,d\ge2$, and let the start be uniform or flat.
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item[(a)] Against every adaptive adversary and for every $1\le r\le n$,
+\[
+ h\,\E R_r\le n-1+\sum_{s=r}^{n-1}\Bigl(\ln2+\kappa_d\,\frac ns\Bigr).
+\]
+If $r\le n/2$, then $\E R_r\le\frac{4\kappa_d}h\,n\ln\frac nr$. The factor $4\kappa_d/h$ is less than $27.4$ for $d=2$ and less than $105$ for every $d$. \lean{expected\_moves, expected\_order}
+\item[(b)] Against every adaptive adversary, with probability at least $1-152/n$,
+\[
+ h\,R_r\le4\ln4\;d\,n\Bigl(\ln2+13\ln\frac{2n}r\Bigr)\qquad\text{for all }1\le r\le n\text{ at once.}
+\]
+In particular $R_r\le370\,d\,n\ln\frac nr$ for all $r\le n/2$ at once. \lean{all\_moves, deep\_horizons}
+\item[(c)] An adversary who always deletes a fullest bin forces, in every game and for all $r$,
+\[
+ R_r\ge\sum_{j=r+1}^n\frac nj\ge\frac n2\ln\frac nr .
+\]
+This holds for every start and for every way of redistributing the balls. \lean{matching, matching\_mean}
+\end{enumerate}
+\end{theorem}
+
+The argument for (c) is known \cite[p.~77:3]{fks}, \cite[p.~54:3]{kss}. So the order of the largest expected recourse that an adversary can force is $n\ln(n/r)$ for every $r\le n/2$, with one constant for all $d$ and $r$.
+
+\begin{theorem}[from any start]\label{any}
+Let $n,d\ge2$. Let the start be any placement of the $n$ balls, with loads $x_1,\dots,x_n$, and $F_0=\sum_ix_i\ln x_i\le n\ln n$, where $0\ln0=0$. The following holds against every adaptive adversary.
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item[(a)] $\displaystyle h\,\E R_r\le F_0+\sum_{s=r}^{n-1}\Bigl(\ln2+\kappa_d\,\frac ns\Bigr)$ for every $1\le r\le n$. \lean{expected\_from}
+\item[(b)] For every $z\ge0$, with probability at least $1-e^{-z}$ all $1\le r\le n$ satisfy
+\[
+ h\,R_r\le F_0+n\ln2+n\ln4\,\Bigl[(e-1)\,d\,\Bigl(1+\ln\frac nr\Bigr)+z\Bigr].
+\]
+\lean{arbitrary\_start}
+\item[(c)] Down to one bin, $h\,\E R_1\le(2+3\kappa_d)\,n\ln n$. For every $b>0$, with probability at least $1-n^{-b}$,
+\[
+ h\,R_1\le\bigl(2+(3(e-1)\,d+b)\ln4\bigr)\,n\ln n .
+\]
+\lean{one\_survivor}
+\end{enumerate}
+\end{theorem}
+
+By Theorem~\ref{moves}(c) the order $n\ln n$ in (c) is best possible from every start.
+
+\begin{theorem}[the largest load]\label{peak}
+Let the start be uniform or flat, $d\ge2$ and $1\le r\le n$. Let $m=n/r$ be the average load at the end, and
+\[
+ S=m\Bigl(1+\frac{\ln r}{d^{\,\ls r}}\Bigr).
+\]
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item[(a)] Against every adaptive adversary,
+\[
+ \Pro\Bigl(M_r>256\,m\ln\Bigl(1+\frac r{40}\Bigr)\Bigr)\le\frac{6600\,d}r .
+\]
+\lean{first\_peak}
+\item[(b)] Let $b=\ls(64\,d)$ and $C_d=6600\,d+1280\,d^{\,b+2}$. Against every adaptive adversary $\E M_r\le C_d\,S$. Moreover $M_r\le C_d\,S$, except with probability at most $6600\,\frac dr+d^{\,-\max\{0,\,\ls r-b-2\}}$. \lean{peak\_upper}
+\item[(c)] Let $D=24+2\ln(128\,d)$ and $r\le n/2$. There is an adaptive adversary for which even the largest load $L$ at the end, when $r$ bins are left, satisfies $\E L\ge S/(32D+3318\,d)$. Moreover $L\ge S/(32D)$, except with probability at most $3300\,\frac dr+\frac{d\ln r}{\sqrt r}$. \lean{peak\_lower}
+\item[(d)] Let $d=2$ and $n=2r\ge2000$, so half of the bins are deleted. Against every adaptive adversary,
+\[
+ \Pro\bigl(M_r>11.8\,\ln(1+0.32\,n)\bigr)\le\frac{8900}n .
+\]
+For $n=10^6$ we have $M_r\ge150$ with probability at most $0.0089$. \lean{half\_peak, million\_peak}
+\end{enumerate}
+\end{theorem}
+
+For fixed $d$ the exceptional probabilities in (b) and (c) tend to $0$ as $r\to\infty$ \lean{errors\_vanish}. So for $r\le n/2$ the largest load that an adversary can force has the order $S$. The constants in (b) and (c) come from the Lean proof. Our proofs below give the same order with constants that we do not compute, and (a) with $1400$ in place of $6600$.
+
+\paragraph{The questions.} Fine, Kaplan and Stemmer \cite[p.~77:16]{fks} propose
+\begin{quote}
+an algorithm that partitions the balls in the deleted bin into two equal-sized groups and assigns each group to a randomly chosen bin. What is the recourse of this scheme? Of course one can also split into $k$ groups for some fixed $k>1$.
+\end{quote}
+In their game the start is arbitrary, $n$ is a power of two, and the game is played until one bin is left \cite[p.~77:5]{fks}. Kaplan, Sapir and Stemmer \cite{kss} call the scheme $d$-split. About their result for $2$-split and $T=n/2$ rounds they write \cite[p.~54:4]{kss}
+\begin{quote}
+Extending our result to $T=(1-o(1))n$ rounds remains open.
+\end{quote}
+and again \cite[p.~54:11]{kss} ``bounding the recourse and maximum load when the number of rounds approaches $n$ remains open''.
+
+Theorem~\ref{any} answers the question of \cite{fks} up to the constant, for every $n$ and every fixed number of groups. The recourse is of order $n\ln n$, as if every ball were thrown separately. Theorems~\ref{moves} and~\ref{peak} answer the question of \cite{kss}, also up to constants. For $r=o(n)$ the recourse cannot stay $O(n)$, because already the average load forces $n\ln(n/r)$ moves up to a constant. So the bound that extends theirs is $O(n\ln(n/r))$, and it holds. An AI assistant searched the public web, arXiv and the 2026 proceedings on 27 December 2026 and found no earlier answer. Such a search can miss one.
+
+\paragraph{What was known.} If every ball of the deleted bin is thrown separately, the recourse until the last bin exceeds $13\,n\log_2n$ with probability at most $e^{-n\ln n}$, from every start \cite[Theorem~1]{fks}. For this rule and $T\le n-1$ rounds, \cite[Theorem~3.1]{kss} proves recourse $O(\ell n)$ with $\ell=\lceil\log\frac n{n-T}\rceil$, together with a nearly tight bound on the largest load. If every ball chooses the emptier one of two random bins, the recourse is also $O(\ell n)$ and the largest load is $O(2^\ell+\ell\log\log n)$ \cite[Theorem~3.5]{kss}.
+For $2$-split and $T=n/2$ rounds, \cite[Theorems~4.1 and~4.8]{kss} prove recourse $O(n)$ with probability $1-n^{-7}$ and largest load at most $(\log n)^{O(\log(1/\delta))}$ with probability $1-\delta$. With $d=1$, when all balls of a deleted bin stay together, the adversary can force $\Omega(n^2)$ moves \cite[footnote on p.~77:16]{fks}, already within $n/2$ rounds \cite[p.~54:4]{kss}.
+
+At $r=n/2$ their bound for the recourse has the same order as Theorem~\ref{moves}(b) and a smaller failure probability. For the largest load, Theorem~\ref{peak}(a) and (d) replace their power of $\log n$ by $O(\log n)$, with failure probability $O(1/n)$. By (c) the true order for fixed $d$ is $\ln n/d^{\,\ls n}$. This is larger than the order $\frac{\log n}{\log\log n}$ of separate throws \cite[Theorem~1.3]{kss}, since $d^{\,\ls n}$ grows more slowly than every power of $\log\log n$. So for the largest load a fixed number of groups is almost a factor $\log\log n$ worse than separate throws, and for the recourse it is as good up to a constant.
+
+\paragraph{How the proofs work.} For the recourse we follow the sum of $x\ln x$ over all loads $x$. Splitting a bin with $k$ balls into halves lowers it by about $k\ln2$. The landing raises it, but if the group lands on a bin with few balls it raises it only a little, and the average load of the destination is at most $n/s$. So each moved ball pays for itself, up to a total of order $n/s$ per round, and the sum of $n/s$ is $n\ln(n/r)$. The same sum appears in \cite[Section~4.1]{kss} as a bound for an extra cost.
+For the largest load we use exponential potentials, as \cite[Section~4.2]{kss} does. The additional idea is to add up all amounts by which splitting lowers the potential. This total can never exceed the bound for the potential itself, and it controls the growth in all steps. Raising the exponent again and again then gives the unusual term $d^{\,\ls r}$. The adversary that attains it builds a few very high bins out of many high ones, in about $\ls r$ stages.
+
+\paragraph{How good are the constants?} For $d=2$ the leading term of the proved mean in Theorem~\ref{moves}(a) is $\frac{2\ln4}h\,n\ln\frac nr\le6.84\,n\ln\frac nr$. In the simulation down to one bin we see about $2.7\,n\ln n$, and the forced amount is $n\ln n$ up to lower order. We do not know the best constant. The bound (b) at all times at once is much weaker than the mean, and for the last bins Theorem~\ref{any}(b) is better. For the largest load, Theorem~\ref{peak}(d) gives a real guarantee for two halves until half of the bins are deleted, although the largest load in all our simulations of this case with $n=10^6$ was only $22$. The constants in (b) and (c) are huge. For $d=2$ they are $C_2=54{,}160$ and $32D+3318\,d<7760$. So these parts describe growth and are not a guarantee for a real system.
+
+\paragraph{What is not answered.} Our bounds for the exceptional probability in Theorem~\ref{peak}(b) tend to zero more slowly than any fixed power of $1/r$. The constants in (b) and (c) depend on $d$, and so does the bound in Theorem~\ref{moves}(b), although the mean does not grow with $d$.
+
+\paragraph{What Lean checks.} Theorems~\ref{moves}, \ref{any} and~\ref{peak} and the first three items of the example (\texttt{million}, \texttt{million\_peak}) are proved completely in Lean~4 with the library Mathlib. The names in brackets are theorems in the files \texttt{Statement.lean} and \texttt{PeakStatement.lean} in the folder \texttt{lean/Bins}. They have the exact constants, and rounded numbers such as $105$ and $370$ are easy consequences. The game itself is defined in \texttt{Game.lean}, with splits that are rounded to integers, groups that may meet, both rules for the destinations, and adversaries that may use the whole history and private random bits. For the largest load the file \texttt{Peak/History.lean} plays the same game and also writes down the loads, and \texttt{same\_game} proves that it is the same.
+For Theorems~\ref{moves} and~\ref{any} Lean follows the proofs below. For Theorem~\ref{peak} it follows the same plan with some other details. It caps squares where we truncate. Its adversary works in small batches and always deletes a lightest one of the high bins. So Lemma~\ref{first} is not checked in the form given here. Lemma~\ref{raise} is, with $C_*=\max\{4,d\}$ and $K=9d$. Lean proves (c) of Theorem~\ref{moves} for $d$-split with independent destinations. That it holds for every way of redistributing the balls is the one-line argument in Section~\ref{sec:means}. Lean does not check the simulation. Nor can it check that our definitions say what the reader expects.
+
+\section{One deletion}
+
+Let $f(x)=x\ln x$ with $f(0)=0$, and let $F$ be the sum of $f$ over the loads of all living bins. This is $0$ if all loads are $0$ or $1$, and it is large if many balls share a bin. We have $F\ge0$. Splitting a load lowers $F$, and landing on a nonempty bin raises it.
+
+Consider the deletion of a bin with $k$ balls that leaves $s$ bins, with groups of sizes $y_1,\dots,y_d$. We let the groups land one after another. Let $X_j$ be the load of the destination of group $j$ just before it lands. Groups of the same deletion that have landed there before are included. Let $C=X_1+\dots+X_d$.
+
+\begin{lemma}\label{charge}
+In every case $F_{\rm after}-F_{\rm before}+h\,k\le\ln2+C\ln4$.
+\end{lemma}
+\begin{proof}
+\emph{Merging.} For $x,y\ge0$ we claim
+\begin{equation}\label{merge}
+ f(x+y)\le f(x)+f(y)+x\ln4+y\ln\tfrac43 .
+\end{equation}
+From $\ln u\le u-1$ we get $t\ln z\le f(t)+z-t$ for $t\ge0$ and $z>0$. Use this for $t=x$, $z=\frac{x+y}4$ and for $t=y$, $z=\frac{3(x+y)}4$, and add. The terms $z-t$ cancel.
+
+\emph{Splitting.} We claim $\sum_jf(y_j)\le f(k)-(k-1)\ln2$. This is clear for $k\le1$, so let $k\ge2$. First,
+\begin{equation}\label{squares}
+ 2\sum_jy_j^2\le k^2+1 .
+\end{equation}
+If $2y_j\le k$ for all $j$, the left side is at most $k\sum_jy_j=k^2$. Otherwise $2y_i>k$ for some $i$. Every other group has at least $y_i-1$ balls, so $k\ge2y_i-1$. Hence $k=2y_i-1$, one other group has $y_i-1$ balls, all further groups are empty, and \eqref{squares} is an equality.
+Now $\ln u\le u-1$ with $u=2y_j/k$ gives $f(y_j)\le y_j\ln\frac k2+\frac{2y_j^2}k-y_j$. By \eqref{squares} the sum over $j$ is at most $f(k)-k\ln2+\frac1k$, and $\frac1k\le\frac12<\ln2$.
+
+\emph{Together.} Replacing the deleted bin by its $d$ groups changes $F$ by at most $-(k-1)\ln2$. By \eqref{merge} the landing of group $j$ adds at most $X_j\ln4+y_j\ln\frac43$. The sum is $\ln2+C\ln4-k(\ln2-\ln\frac43)$, and $\ln2-\ln\frac43=h$.
+\end{proof}
+
+For $d=1$ there is no gain from splitting, and the lemma fails, as it must.
+
+\begin{lemma}\label{means}
+Fix the loads before the deletion and the deleted bin. Let $S$ be the sum of the squares of all loads before the deletion and $S'$ the same sum after it. Over the random destinations,
+\begin{enumerate}
+\setlength{\itemsep}{0pt}
+\item[(i)] $0\le X_j\le n$ and $\E X_j\le\frac ns$, \quad (ii) $\E X_j^2\le\frac{2S}s$, \quad (iii) $\E S'\le S+4\bigl(\frac ns\bigr)^2$,
+\item[(iv)] $\E e^{C/n}\le e^{(e-1)d/s}$, \quad (v) $\E F_{\rm after}-F_{\rm before}+h\,k\le\ln2+\kappa_d\frac ns$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Under both rules the destination of group $j$ is uniform among the $s$ survivors, and it agrees with the destination of a given other group with probability at most $\frac1s$. Write $X_j=x+g$, where $x$ is the load of the destination before the round and $g\le k$ comes from earlier groups. Then $\E x=\frac{n-k}s$ and $\E g\le\frac ks$. This proves (i). Since $(x+g)^2\le2x^2+2kg$ and $\E x^2\le\frac{S-k^2}s$, (ii) follows.
+
+For (iii), $S'=S-k^2+\sum_jy_j^2+2\sum_jy_jX_j$. With $q=\frac ns\ge1$, \eqref{squares} and (i) its mean is at most $S-\frac{k^2}2+\frac12+2kq\le S+\frac12+2q^2$.
+
+For (iv) let the destinations be independent. Given the destinations of the groups before $j$, the present loads of the survivors have a sum of at most $n$. As $e^u\le1+(e-1)u$ on $[0,1]$, the conditional mean of $e^{X_j/n}$ is at most $1+\frac{e-1}s\le e^{(e-1)/s}$. Multiply these bounds, starting with the last group. If the destinations are different, no group meets another one. Then $\E e^{C/n}$ is the mean of $w_{i_1}\cdots w_{i_d}$ over all choices of $d$ different survivors, where $w_i=e^{x_i/n}$. It is at most $\bar w^{\,d}$ for the average $\bar w\le1+\frac{e-1}s$ of the $w_i$. This is Maclaurin's inequality. To see it, note that the mean is $\alpha w_1w_2+\beta(w_1+w_2)+\gamma$ with $\alpha,\beta,\gamma\ge0$ that do not depend on $w_1,w_2$. So replacing two of the weights by their average does not lower it. Among all nonnegative weights with the same sum that maximize the mean, those with the least sum of squares are therefore all equal.
+
+For (v), Lemma~\ref{charge} and (i) give the bound $\ln2+d\ln4\,\frac ns$. This suffices if $d\le7$, since $7\ln4<10.6$. For $k=0$ nothing changes. Let $d\ge8$ and $k\ge1$, and put $q=\frac ns\ge1$. Since $x\ln\frac{x+y}x\le y$, we have $f(x+y)-f(x)\le y+y\ln(x+y)$. We put $z_j=y_j+q$ and use $\ln(X_j+y_j)\le\ln z_j+\frac{X_j+y_j}{z_j}-1$. As $\E(X_j+y_j)\le z_j$, the landing of group $j$ raises $F$ by at most $y_j(1+\ln z_j)$ on average. Now $y_j\le1+\frac k8$, so $z_j\le\frac k8+2q$, and
+\[
+ \ln\frac{z_j}k\le\ln0.19+\frac{z_j}{0.19\,k}-1\le\Bigl(\ln0.19+\frac1{8\cdot0.19}-1\Bigr)+\frac{2q}{0.19\,k}\le-2+10.6\,\frac qk .
+\]
+Hence $\sum_jy_j(1+\ln z_j)\le k\ln k-k+10.6\,q$. The deletion removes $f(k)=k\ln k$ from $F$. So $\E F_{\rm after}-F_{\rm before}\le-k+10.6\,q$, and $h<1$.
+\end{proof}
+
+\section{Mean values and the forced moves}\label{sec:means}
+
+\begin{proof}[Proof of Theorem~\ref{any}(a) and Theorem~\ref{moves}(a)]
+The adversary chooses the bin before the destinations are drawn. Private random bits of the adversary can be fixed in advance. So Lemma~\ref{means}(v) holds in every round conditionally on the past. We add it over the rounds that leave $s=n-1,\dots,r$ bins. As $F\ge0$ at the end, this gives $h\,\E R_r\le\E F_0+\sum_{s=r}^{n-1}(\ln2+\kappa_d\frac ns)$, where $F_0$ is the value of $F$ at the start. This is Theorem~\ref{any}(a). For the flat start $F_0=0$. For the uniform start with loads $x_i$ we have $f(x_i)\le x_i(x_i-1)$, and $\sum_ix_i(x_i-1)$ counts the ordered pairs of balls in a common bin. There are $n(n-1)$ pairs, each with probability $\frac1n$, so $\E F_0\le n-1$.
+
+Let $r\le n/2$ and $\Lambda=\ln\frac nr\ge\ln2$. We have $\sum_{s=r}^{n-1}\frac1s\le1+\Lambda\le2.45\,\Lambda$ and $(1+\ln2)n\le2.45\,n\Lambda\le0.9\,\kappa_d\,n\Lambda$, because $\kappa_d\ge2\ln4>2.77$. The sum of both contributions is at most $4\kappa_dn\Lambda$. Finally $4\cdot2\ln4<27.4\,h$ and $4\cdot10.6<105\,h$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{moves}(c)]
+When $j$ bins are alive, a fullest bin has at least $\frac nj$ balls. The rounds until $r$ bins are left have $j=n,\dots,r+1$. For $j\ge2$ we have $\ln\frac j{j-1}\le\frac1{j-1}\le\frac2j$, so $\sum_{j=r+1}^n\frac1j\ge\frac12\ln\frac nr$.
+\end{proof}
+
+\section{Exponential tails from any start}
+
+\begin{proof}[Proof of Theorem~\ref{any}(b) and (c)]
+Let $F_s$ be the value of $F$ when $s$ bins are left, and
+\[
+ Z_s=\frac{F_s+h\,R_s-F_0-(n-s)\ln2}{n\ln4}-(e-1)\,d\sum_{i=s}^{n-1}\frac1i,\qquad Z_n=0 .
+\]
+By Lemma~\ref{charge} the round that leaves $s$ bins raises $Z$ by at most $\frac Cn-\frac{(e-1)d}s$. So by Lemma~\ref{means}(iv) the conditional mean of $e^{Z_s}$ is at most $e^{Z_{s+1}}$. Stop the game at the first $s$ with $Z_s>z$, if there is one. The mean of $e^Z$ at the stopping time is at most $e^{Z_n}=1$, so the game is stopped with probability at most $e^{-z}$. If it is not stopped, then $Z_r\le z$ for all $r$. Now $F_r\ge0$ and $\sum_{i=r}^{n-1}\frac1i\le1+\ln\frac nr$ give (b).
+
+For (c) note that $F_0\le n\ln n$, $\ln2\le\ln n$ and $1\le2\ln n$. So $\sum_{s=1}^{n-1}\frac1s\le1+\ln n\le3\ln n$. Insert this into (a), and into (b) with $z=b\ln n$ and $r=1$.
+\end{proof}
+
+\section{All horizons at once}
+
+Theorem~\ref{any}(b) loses a term $zn$, which is too much at $r=n/2$ if we want a failure probability of order $\frac1n$. We now use that the squares of the loads stay small on average.
+
+For the uniform start let the balls be thrown one by one. A \emph{step} is a throw or a deletion. Let the \emph{clock} $t$ be the number of living bins plus the number of balls not yet thrown. It starts at $t=2n$ for the uniform and at $t=n$ for the flat start, and each step lowers it by one. Let $S$ be the sum of the squares of the loads, $R$ the number of moves so far, and
+\[
+ D=\frac{F+h\,R}{4\ln4\;d\,n},\qquad v=\frac S{n^2}.
+\]
+
+\begin{lemma}\label{step}
+Consider a step after which the clock shows $t$. Let $D,v$ be the values before it and $D',v'$ the values after it. There is a random number $Y$ with $0\le Y\le2$ and $D'-D\le\frac Y4$ such that, conditionally on the past,
+\[
+ t\,\E Y\le4,\qquad t^2\,\E Y^2\le8+8tv,\qquad t^2\,\E v'\le t^2v+16 .
+\]
+\end{lemma}
+\begin{proof}
+\emph{Deletion.} Here $t=s$. Put $Y=\frac1n(1+\frac Cd)$. Then $0\le Y\le2$ by Lemma~\ref{means}(i), and Lemma~\ref{charge} gives $D'-D\le\frac Y4$ since $\ln2\le d\ln4$. By Lemma~\ref{means}(i), $t\,\E Y\le\frac sn+1\le2$. As $Y^2\le\frac2{n^2}\bigl(1+\frac1d\sum_jX_j^2\bigr)$, part (ii) gives $t^2\,\E Y^2\le2+4sv$. The last claim is part (iii).
+
+\emph{Throw.} Here $t\le2n$. The ball lands on a bin with load $X$, where $\E X\le1$ and $\E X^2=\frac Sn$. By \eqref{merge}, $F$ grows by at most $X\ln4+\ln\frac43\le(1+X)\ln4$, so $Y=\frac1n(1+X)$ is a valid choice. Then $t\,\E Y\le\frac{2t}n\le4$ and $t^2\,\E Y^2\le\frac{2t^2}{n^2}(1+\frac Sn)\le8+4tv$. The sum of squares grows by $2X+1$, and $3t^2/n^2\le12$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{moves}(b)]
+Let
+\[
+ q=\max\Bigl\{0,\Bigl(\frac t{2n}\Bigr)^{12}e^D-1\Bigr\},\qquad W=t^2\,(q^2+8v),
+\]
+where $t$ is the present clock. We claim that $W+288\,t$ does not grow on average. Consider a step from clock $t+1$ to clock $t$, and write $q,v,W$ for the values before and $q',v',W'$ for those after it. Since $e^{Y/4}\le1+Y$ for $0\le Y\le2$ and $(1+\frac1t)^{12}\ge1+\frac{12}t$,
+\[
+ \Bigl(\frac t{2n}\Bigr)^{12}e^{D'}\le\frac t{t+12}\Bigl(\frac{t+1}{2n}\Bigr)^{12}e^D(1+Y)\le\frac t{t+12}(1+q)(1+Y).
+\]
+So if $q'>0$, then $0<(t+12)q'\le tq-12+t(1+q)Y$. Squaring, and leaving out the negative term $-24\,t(1+q)Y$, we get in every case
+\begin{align*}
+ (t+12)^2q'^2&\le t^2q^2-24\,tq+144+2t^2q(1+q)Y+t^2(1+q)^2Y^2\\
+ &\le t^2q^2-24\,tq+144+t^2(6q^2+2q)Y+2t^2Y^2 .
+\end{align*}
+The second line uses $(1+q)^2\le2+2q^2$ and $Y^2\le2Y$. By Lemma~\ref{step} the conditional mean of the last line is at most
+\[
+ t^2q^2-24\,tq+144+24\,tq^2+8\,tq+16+16\,tv\le(t+12)^2q^2+160+16\,tv .
+\]
+If $\E q'^2\le q^2$, then clearly $t^2\,\E q'^2\le t^2q^2+160+16\,tv$. Otherwise the same follows by subtracting $(24t+144)\,\E q'^2\ge(24t+144)q^2$. Together with the last bound of Lemma~\ref{step},
+\[
+ \E W'\le t^2q^2+160+16\,tv+8t^2v+128\le(t+1)^2(q^2+8v)+288=W+288 .
+\]
+This proves the claim.
+
+At the start $D=0$, so $q=0$. For the uniform start $v=0$, and for the flat start $v=\frac1n$ and $t=n$. In both cases $W+288t\le608\,n$. Now suppose that the bound in (b) fails when $r$ bins are left. Then $D>\ln2+13\ln\frac{2n}r$, so $q\ge2\cdot\frac{2n}r-1\ge\frac{2n}r$ and $W\ge4n^2$. We stop the game at the first such moment. The mean of $W+288t$ is then still at most $608\,n$, so this happens with probability at most $\frac{608n}{4n^2}=\frac{152}n$.
+
+For $r\le n/2$ we have $\ln2+13\ln\frac{2n}r=14\ln2+13\ln\frac nr\le27\ln\frac nr$, and $27\cdot4\ln4<370\,h$.
+\end{proof}
+
+\section{The largest load, first bounds}\label{sec:first}
+
+The remaining sections are about the largest load. We follow an exponential potential of the loads. Every split lowers it by an amount $P$, which we call the gain. The key is that the \emph{sum} of all gains is bounded by the potential itself, no matter how long the game lasts.
+
+\paragraph{The potential.} Let $a>0$ and $u(x)=e^{ax}-1$, so that
+\begin{equation}\label{add}
+ u(x+y)=u(x)+u(y)+u(x)\,u(y).
+\end{equation}
+For a deletion of $k$ balls with groups $y_1,\dots,y_d$ put
+\[
+ b_j=u(y_j),\qquad A=\sum_jb_j,\qquad P=u(k)-A .
+\]
+By \eqref{add} we have $P\ge\sum_{i<j}b_ib_j\ge0$. Let $U$ be the sum of $u$ over the loads of the living bins, $Q$ the sum of $P$ over all deletions so far, and $N$ the number of balls that are not yet thrown. We follow
+\[
+ G=U+Q+N\,u(1).
+\]
+At the start $G=n\,u(1)$, for the uniform and for the flat start. The deletion takes $u(k)=A+P$ away from $U$ and adds $P$ to $Q$. When group $j$ lands on a bin with load $X_j$, then $U$ grows by $b_j+b_ju(X_j)$. A ball that is thrown onto a bin with load $X$ adds $u(1)+u(1)u(X)$ to $U$ and lowers $N$ by one. So $G$ never falls. It grows by exactly
+\begin{equation}\label{jump}
+ \Delta=\sum_jb_j\,u(X_j)\quad\text{in a deletion},\qquad\Delta=u(1)\,u(X)\quad\text{in a throw}.
+\end{equation}
+Conditionally on the past,
+\begin{equation}\label{mean}
+ G+\E\Delta\le e^{A/s}\,G\quad\text{for a deletion},\qquad G+\E\Delta\le e^{u(1)/n}\,G\quad\text{for a throw}.
+\end{equation}
+For a throw this is clear, since $\E u(X)=\frac Un\le\frac Gn$. If the destinations are different, then $\E u(X_j)=\frac{U-u(k)}s\le\frac Gs$, which suffices. If they are independent, let $w_j$ be the sum of $u$ over the survivors just before group $j$ lands, plus $b_j+\dots+b_d$. Then $\E u(X_j)\le\frac{w_j}s$ given the groups before $j$. So the mean of $w_{j+1}=w_j+b_ju(X_j)$ is at most $(1+\frac{b_j}s)w_j$, and altogether the mean of $w$ grows at most by the factor $e^{A/s}$. Since $\Delta=w_{d+1}-w_1$ and $w_1=U-u(k)+A\le G$, this proves \eqref{mean}.
+
+\paragraph{The gain controls $A$.} We have
+\begin{equation}\label{ap}
+ A^2\le u(1)A+2(1+e^a)P,\qquad\text{hence}\qquad A\le u(1)+\sqrt{2(1+e^a)P}.
+\end{equation}
+Indeed, let $i\ne j$. Since $y_i\le y_j+1$, \eqref{add} gives $b_i\le u(1)+e^ab_j\le u(1)+e^a(A-b_i)$. Multiply by $b_i$ and add over $i$. This gives $\sum_ib_i^2\le u(1)A+e^a(A^2-\sum_ib_i^2)$, and $A^2-\sum_ib_i^2=2\sum_{i<j}b_ib_j\le2P$. This is where the balls must be split into at least two groups of almost equal size.
+
+\begin{lemma}\label{first}
+Mark the quantities for the exponent $2a$ by a bar. Suppose that the game is stopped at some time, that before each step a number $q\ge0$ is known with $\max\{A,\bar A\}\le qs$ for a deletion and $\bar u(1)\le qn$ for a throw, and that the sum of all $q$ is always at most $B$. Then for every $T>0$, at the end
+\[
+ \Pro\bigl(G\ge e^B(n\,u(1)+T)\bigr)\le\frac{d\,e^B\,n\,\bar u(1)}{T^2}.
+\]
+\end{lemma}
+\begin{proof}
+Let $\Pi$ be the product of $e^q$ over all steps up to the present one. It is known before the draw, and $1\le\Pi\le e^B$. By \eqref{mean} the means of $G/\Pi$ and of $\bar G/\Pi$ never grow, so $\E\bar G\le e^Bn\bar u(1)$ at the end. Let $Z$ be the sum of $(\Delta-\E\Delta)/\Pi$ over all steps, with conditional means. Then \eqref{mean} also gives $G/\Pi\le n\,u(1)+Z$. The terms of $Z$ are uncorrelated, so $\E Z^2\le\E\sum\Delta^2$. As $(z-1)^2\le z^2-1$ for $z\ge1$, we have $u(x)^2\le\bar u(x)$, and \eqref{jump} has at most $d$ terms. So $\Delta^2\le d\,\bar\Delta$, and $\E\sum\Delta^2\le d\,\E\bar G$. If $G\ge e^B(n\,u(1)+T)$, then $Z\ge T$. Now use Chebyshev's inequality.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{peak}(a)]
+Let $a=\frac r{256\,n}$ and stop directly after the first step with $G>\frac r{40}$. Before each deletion $Q+P\le Q+u(k)\le G$. So $\sum P\le\frac r{40}$, where the last step is included. As $a\le\frac1{256}$, we have $n\,u(1)\le\frac r{255}$ and $n\,\bar u(1)\le\frac r{127}$ and $2(1+e^a)\le4.01$. By \eqref{ap}, the Cauchy--Schwarz inequality and $\sum_{s\ge r}s^{-2}\le\frac2r$,
+\[
+ \sum\frac As\le\frac{n\,u(1)}r+\sqrt{4.01\cdot\frac r{40}\cdot\frac2r}\le0.452 .
+\]
+Moreover $\bar b_j=2b_j+b_j^2$, so $\bar A\le2A+A^2\le2.01\,A+4.01\,P$ and $\sum\frac{\bar A}s\le0.909+\frac{4.01}{40}\le1.01$. The $n$ throws need $\bar u(1)\le0.008$. So we may take $B=1.02$ in Lemma~\ref{first}. With $T=\frac r{250}$ we have $e^B(n\,u(1)+T)<\frac r{40}$, and the lemma bounds the probability of $G>\frac r{40}$ by $1400\,\frac dr$. Otherwise $u(M_r)\le G\le\frac r{40}$, since a bin with load $M_r$ contributed $u(M_r)$ to $G$ at some time. This is the claim, as $\frac1a=256\,m$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{peak}(d)]
+Now $d=2$ and $n=2r$. Let $a=0.085$, so $u(1)\le0.089$ and $\bar u(1)\le0.186$. Stop directly after the first step with $G>0.32\,n$. Before a deletion, $U-P$ is the sum of $u$ over all survivors and groups. It is at least $an$ since $u(x)\ge ax$. So $Q+P\le G-an$ and $\sum P\le0.235\,n=0.47\,r$.
+
+Let $b_1\ge b_2$. Then $P=b_1b_2$ and $b_1-b_2\le u(1)(1+b_2)$, so $(b_1-b_2)^2\le0.016\,(1+b_2^2)\le0.016\,(1+P)$. Hence $A^2=4P+(b_1-b_2)^2\le4.016\,P+0.016$ and $\bar A=2A+2P+(b_1-b_2)^2\le2A+2.016\,P+0.016$. For $0\le z\le1$ this gives, with $3Az\le0.996\,A^2+2.26\,z^2$ and $2Az\le0.49\,A^2+2.05\,z^2$,
+\[
+ \max\{3A,\bar A\}\,z\le\Psi:=4P+2.27\,z^2+0.026 .
+\]
+We use this with $z=\frac rs$ and put $q=\frac{\Psi}{3r}$, so $A\le qs$ and $\bar A\le3qs$. Let $q=\frac{u(1)}n$ for throws, where $\bar u(1)\le3u(1)$. As $r\sum_{s=r}^{2r-1}s^{-2}\le\frac12+\frac1r\le0.501$, the sum of all $q$ is at most $\frac43\cdot0.47+0.757\cdot0.501+0.009+0.089<1.105=:B$.
+
+We repeat the proof of Lemma~\ref{first} with a better variance bound. Let $\sigma$ be the sum of all $q$ up to the present step, so $\Pi=e^\sigma$. Now $\bar G$ grows on average at most by the factor $e^{3q}$ in a step, and
+\[
+ \E Z^2\le2\,\E\sum e^{-2\sigma}\bar\Delta\le6\,(e^B-1)\,n\,\bar u(1).
+\]
+For the second inequality let $\psi(\sigma)=3(e^{B-3\sigma}-e^{-2\sigma})$, which is not negative for $\sigma\le B$. It suffices that $\psi(\sigma)\bar G+\sum e^{-2\sigma}\bar\Delta$ does not grow on average. A step from $\sigma-q$ to $\sigma$ changes the mean of this by at most $(\psi(\sigma)+e^{-2\sigma})e^{3q}\,\bar G-(\psi(\sigma-q)+e^{-2\sigma})\,\bar G$, with $\bar G$ before the step. This is $e^{-2\sigma}(3e^{2q}-2e^{3q}-1)\bar G\le0$, since $3\le2e^q+e^{-2q}$. With $T=0.016\,n$ we have $e^B(n\,u(1)+T)<0.32\,n$. So $G>0.32\,n$ has probability at most $6(e^B-1)\,n\,\bar u(1)/T^2<\frac{8900}n$. Otherwise $u(M_r)\le0.32\,n$, and $\frac1a<11.8$. For $n=10^6$ note that $u(150)>0.32\,n$.
+\end{proof}
+
+\section{The largest load, sharp upper bound}
+
+In the last section the exponent $a$ was a small constant divided by $m$. We now raise it. The groups of a load $k$ are smaller by a factor $d$, so a bound for the potential with exponent $a$ controls the number $A$ for the exponent $da$. Each such step multiplies the exponent by almost $d$ and replaces the bound for the potential by its exponential. After about $\ls r$ steps the bound reaches $r$, and the exponent has grown by $d^{\,\ls r}$.
+
+For $\lambda>0$ we use the notation of Section~\ref{sec:first} with $a=\lambda/m$, and write $u_\lambda,G_\lambda$ and so on. All $G_\lambda$ belong to the same game. They grow with time and with $\lambda$. Without mention of a time, $G_\lambda$ is the value when $r$ bins are left.
+
+\begin{lemma}\label{raise}
+There are constants $C_*,K$ that depend only on $d$ with the following property. If $C\ge\max\{C_*,e^\lambda\}$, $1<p\le2$ and $\mu=d\lambda/p$, then
+\[
+ \Pro\bigl(G_\lambda\le Cr\ \text{ and }\ G_\mu>r\,e^{C^K}\bigr)\le2\,r^{1-p}.
+\]
+\lean{raise\_exponent}
+\end{lemma}
+\begin{proof}
+Freeze the game directly after the first step with $G_\lambda>Cr$. Let $A,P$ belong to $\lambda$ and $A^+$ to $\nu=d\lambda$. We write $\pi$ for several numbers that are bounded by a polynomial in $C$ whose coefficients and degree depend only on $d$. Note that $\lambda\le\ln C\le C$ and $m\ge1$. For $\eta\le\nu$ we have $n\,u_\eta(1)\le n\frac\nu me^\nu=r\nu e^\nu\le\pi r$.
+
+\emph{Bounds that always hold.} We claim that, over all deletions,
+\begin{equation}\label{poly}
+ \sum P\le Cr,\qquad\sum\frac As\le\pi,\qquad\sum\frac{A^+}s\le\pi .
+\end{equation}
+The first two follow from \eqref{ap} as in the proof of Theorem~\ref{peak}(a), since $e^{\lambda/m}\le e^\lambda\le C$.
+Now let $\tau=e^{\lambda/m}$ and $y_j\ge1$. Then $dy_j\le k+d-1$, and
+\[
+ \tau^{dy_j}-1\le\tau^{d-1}(\tau^k-1)+(\tau^{d-1}-1)\le d\,\tau^{d-1}(\tau^k-1)=d\,\tau^{d-1}(A+P),
+\]
+where we used $\tau^{d-1}-1\le(d-1)\tau^{d-1}(\tau-1)$ and $k\ge1$. Here the even split is used again. Hence $A^+\le d^2e^{(d-1)\lambda}(A+P)$. With $\sum\frac Ps\le C$ this gives the third bound.
+
+\emph{Growth.} Put $q=A^+/s$ for a deletion and $q=u_\nu(1)/n$ for a throw, and let $\Pi$ be the product of $e^q$ over all steps up to the present one. By \eqref{poly}, $1\le\Pi\le\Gamma$ for a number $\Gamma=e^\pi$ that depends only on $C$ and $d$. For $\eta=\nu$ and for $\eta=\mu$, \eqref{mean} shows that $G_\eta+\E\Delta_\eta\le e^qG_\eta$. So $\E G_\nu\le\Gamma\,n\,u_\nu(1)$.
+
+\emph{From $\nu$ to $\mu$.} We have $p\mu=\nu$ and $(z-1)^p\le z^p-1$ for $z\ge1$, so $u_\mu(x)^p\le u_\nu(x)$. As \eqref{jump} has at most $d$ terms and $p\le2$, $\Delta_\mu^p\le d\,\Delta_\nu$. Hence
+\[
+ \E\sum\Delta_\mu^p\le d\,\E G_\nu\le\Gamma_1r
+\]
+with a number $\Gamma_1=e^\pi$ that depends only on $C$ and $d$. We choose it so large that also $n\,u_\mu(1)\le\Gamma_1r$.
+
+\emph{Truncation.} Let $\Delta^\circ=\min\{\Delta_\mu,\Gamma_1r\}$. The probability that some $\Delta_\mu$ exceeds $\Gamma_1r$ is at most $\Gamma_1r/(\Gamma_1r)^p\le r^{1-p}$. The sum $Z$ of all $(\Delta^\circ-\E\Delta^\circ)/\Pi$, with conditional means, consists of uncorrelated terms, so
+\[
+ \E Z^2\le\E\sum(\Delta^\circ)^2\le(\Gamma_1r)^{2-p}\,\Gamma_1r ,
+\]
+and $Z>\Gamma_1r$ has probability at most $(\Gamma_1r)^{1-p}\le r^{1-p}$. Outside these two events $G_\mu/\Pi\le n\,u_\mu(1)+Z\le2\Gamma_1r$, so $G_\mu\le2\Gamma\Gamma_1r$. For suitable $C_*$ and $K$ this is at most $r\,e^{C^K}$ for all $C\ge C_*$. Finally, if $G_\lambda\le Cr$ in the original game, then nothing was frozen.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{peak}(b), with other constants]
+Let $d$ be fixed. We show $\E M_r=O(S)$, and that $M_r=O(S)$ with a probability that tends to $1$ as $r\to\infty$, uniformly in $n$ and in the adversary. We may assume that $r$ is large in terms of $d$, because $M_r\le n=rm$. Let $T_0=1$, $T_{i+1}=e^{T_i}$ and $\ell=\ls r$, so $T_{\ell-1}<r\le T_\ell$.
+
+\emph{Start.} Let $\lambda_0=\frac1{256}$. By the proof of (a) we have $G_{\lambda_0}\le r$, except with probability $O(d/r)$.
+
+\emph{Iteration.} We may assume $K\ge2$ in Lemma~\ref{raise}. Put
+\[
+ p_j=1+\frac1{(j+2)^2},\qquad\lambda_{j+1}=\frac{d\lambda_j}{p_j},\qquad C_{j+1}=e^{C_j^K},
+\]
+with a constant $C_0$ that is so large that $C_0\ge\max\{C_*,e^{\lambda_0}\}$ and $x^K\ge d\ln x$ for $x\ge C_0$. Then $C_j\ge\max\{C_*,e^{\lambda_j}\}$ for all $j$ by induction, since $\lambda_{j+1}\le d\lambda_j\le d\ln C_j\le C_j^K$. The product of all $p_j$ is finite, so $\lambda_j\ge c\,d^j$ with a constant $c>0$.
+
+\emph{Number of steps.} Choose a constant $b$ with $T_b\ge(2K)^2$ and $C_0\le T_b^{1/(2K)}$. Then $C_j\le T_{b+j}^{1/(2K)}$ for all $j$ by induction, since
+\[
+ C_{j+1}=e^{C_j^K}\le e^{\sqrt{T_{b+j}}}\le e^{T_{b+j}/(2K)}=T_{b+j+1}^{1/(2K)} .
+\]
+We apply Lemma~\ref{raise} for $j=0,\dots,N-1$ with $N=\ell-1-b$, so $C_N\le T_{\ell-1}<r$. All applications together fail with probability at most $2\ell\,r^{-1/(\ell+2)^2}$. This tends to zero, because $\ell=O(1+\ln\ln r)$. If none fails, then $G_{\lambda_N}\le C_Nr\le r^2$. A bin with load $M_r$ contributed $e^{\lambda_NM_r/m}-1$ to the potential at some time. So
+\[
+ M_r\le\frac m{\lambda_N}\ln(1+r^2)\le C'_d\,m\,\frac{\ln r}{d^{\,\ell}} .
+\]
+
+\emph{Expectation.} A failure at the start adds $O(\frac dr)\cdot n=O(dm)$. If the start succeeds and a later step fails, then still $M_r\le\frac m{\lambda_0}\ln(1+r)$ by $G_{\lambda_0}\le r$. This adds at most a constant times $m\ln r\cdot2\ell\,r^{-1/(\ell+2)^2}$. The last factors tend to zero even after multiplication by $d^{\,\ell}$, as $\frac{\ln r}{(\ell+2)^2}$ grows faster than any multiple of $\ell$.
+\end{proof}
+
+\section{The largest load, an adversary}
+
+\begin{proof}[Proof of Theorem~\ref{peak}(c), with other constants]
+Let $d$ be fixed. We construct an adversary with $L\ge cS$ for a constant $c>0$, in expectation and with a probability that tends to $1$ as $r\to\infty$, uniformly in $n$. We may assume that $r$ is large in terms of $d$, since the average load $m$ suffices for bounded $r$. The adversary first deletes bins in any fixed order until $2r$ are left. Then it works in stages. In each stage it deletes all bins from a set of high bins, and a much smaller number of other bins gets much higher by chance.
+
+\emph{Many bins of height $\frac m8$.} When $2r$ bins are left, at least $e^{-9}r$ of them have load at least $\frac m8$, except with probability $O(\frac dr)$. To see this, use the proof of (a) with $2r$ in place of $r$. It shows that the sum of $e^{ax}-1$ over all loads $x$ is at most $\frac r{20}$, where $a=\frac1{128\,m}$. As $e^z-1\ge\frac{z^2}2$, the sum of all $x^2$ is at most $\frac r{10a^2}<1639\,m^2r$. The bins with load below $\frac m8$ hold less than $\frac n4$ balls. So the others hold at least $\frac{3n}4$, and by the Cauchy--Schwarz inequality their number is at least $\bigl(\frac{3n}4\bigr)^2/(1639\,m^2r)>e^{-9}r$.
+
+\emph{The levels.} We measure heights in units of $m$ and start with $x_0=\frac18$ and $\Phi(x_0)=9$. For a height $y>x_0$ we define the height $x$ before it, a number $t$ of hits and a cost $\Phi(y)$ by
+\[
+ x=\begin{cases}x_0&(y\le64)\\(\ln y)^2&(y>64)\end{cases},\qquad t=\Bigl\lceil\frac{dy}x\Bigr\rceil,\qquad\Phi(y)=t\,\bigl(\Phi(x)+\ln(4t)\bigr)+\ln4 .
+\]
+The recursion ends, since $x_0<x\le\frac y2$ for $y>64$. We claim that
+\begin{equation}\label{cost}
+ \Phi(y)\le C''_d\,y\,d^{\,\ls y}\qquad(y>x_0,\text{ with }\ls y=0\text{ for }y\le1).
+\end{equation}
+For $y>64$ we have $t\le\frac{dy}x\bigl(1+\frac x{dy}\bigr)$, so
+\[
+ \frac{\Phi(y)}y\le d\Bigl(1+\frac x{dy}\Bigr)\Bigl(\frac{\Phi(x)}x+C'''_d\Bigr),
+\]
+because $\frac{\ln(4t)}x$ and $\frac{\ln4}y$ are bounded for $x=(\ln y)^2$. Follow the chain of heights from $y$ down to $x_0$. Its members above $64$ are, from below, at least $64\cdot2^i$ for $i=0,1,\dots$, and $(\ln y)^2/y$ decreases for $y>e^2$. So the sum of all $\frac xy$ is bounded, and so is the product of all factors $1+\frac x{dy}$. For $x_0<y\le64$ the quotient $\Phi(y)/y$ is bounded in terms of $d$. Hence $\Phi(y)/y$ is at most a constant times $d^{\,i}$, where $i$ is the number of steps in the chain. Finally $i\le\ls y+O(1)$. Indeed, if a height is at most $T_j^3$ and $T_{j-1}\ge9$, then the height before it is at most $9T_{j-1}^2\le T_{j-1}^3$, or it is $x_0$. After at most $\ls y$ such steps the height is bounded, and then only a bounded number of steps is left. This proves \eqref{cost}.
+
+\emph{The target.} Let $H=c\,\frac{\ln r}{d^{\,\ls r}}$ with a constant $0<c\le1$ that is so small that $\Phi(H)\le\frac14\ln r$. This is possible by \eqref{cost}, since $H\le r$. Moreover $H\to\infty$ as $r\to\infty$, since $\ls r=O(1+\ln\ln\ln r)$. Consider the chain from $x_0$ up to $H$. For every height $x$ in it put $N_x=\lceil e^{-\Phi(x)}r\rceil$. Then $N_x\ge r^{3/4}$. As $t\ge2$, the costs at least double from one height to the next. So for large $r$ the sum of all $N_x$ is less than $\frac r2$. Also $\Phi(y)\ge9\,t$, so $t\le\ln r\le N_x$.
+
+\emph{One stage.} Suppose that at least $N_x$ bins have load at least $xm$. The adversary chooses $N_x$ of them and deletes them in an order that it fixes now. We watch $r$ other bins that are alive now. There are enough, since fewer than $\frac r2$ bins are deleted in all stages together. A chosen bin can only gain balls before its turn. So at its deletion the largest group has at least $\frac{xm}d$ balls, and we count only the destination of this group. The set of survivors at every deletion of this stage is known in advance, and has at most $2r$ elements. Hence these $N_x$ destinations are independent, and each of them hits a given watched bin with probability at least $\frac1{2r}$. A bin with at least $t$ hits has load at least $t\cdot\frac{xm}d\ge ym$. This happens with probability at least
+\[
+ \binom{N_x}t\frac1{(2r)^t}\Bigl(1-\frac1{2r}\Bigr)^{N_x}\ge\frac12\Bigl(\frac{N_x}{2rt}\Bigr)^t\ge\frac12\,e^{-t(\Phi(x)+\ln(2t))}\ge2\,e^{-\Phi(y)},
+\]
+where we used $\binom Nt\ge(N/t)^t$ and $N_x\le\frac r2$, and for the last step $e^{-t\ln(2t)}=2^te^{-t\ln(4t)}$ and the definition of $\Phi(y)$.
+
+\emph{Enough bins at the next level.} Let $Y$ be the number of watched bins with at least $t$ hits. Its mean $\mu$ is at least $2e^{-\Phi(y)}r\ge2r^{3/4}$. If we leave out one of the independent destinations, then $Y$ changes by at most one, and only if this destination is a bin with exactly $t$ hits. This is the case for at most $tY$ of the destinations. So the Efron--Stein inequality bounds the variance of $Y$ by $t\mu$. By Chebyshev's inequality $Y<\frac34\mu$ has probability at most $\frac{16t}\mu\le8r^{-3/4}\ln r$. Since $\frac34\mu\ge\frac32e^{-\Phi(y)}r\ge N_y$ for large $r$, we can go on with the next stage.
+
+\emph{End.} There are $O(1+\ls r)$ stages, so with probability tending to $1$ all of them succeed. Then some bin has load at least $Hm$. The adversary keeps it and deletes other bins until $r$ are left. If a stage fails, it deletes arbitrary bins. For large $r$ we have $H\ge1$, so $Hm\ge\frac c2S$. This proves the claim for the probability, and also for the expectation.
+\end{proof}
+
+\paragraph{How this paper was made.} OpenAI's GPT-6.3 Astra found the proofs and wrote the Lean proofs. Anthropic's Claude Opus 5.6 checked them, sharpened some of the estimates and wrote the paper. Sri Nesan ran the project. No mathematician has refereed the paper. The Lean files, the simulation and a test program come with it.
+
+\small
+\raggedright
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}
+\bibitem{fks} A. Fine, H. Kaplan and U. Stemmer, Minimizing recourse in an adaptive balls and bins game, \emph{Proc. 52nd ICALP} (2025), LIPIcs 334, 77:1--77:19, \href{https://doi.org/10.4230/LIPIcs.ICALP.2025.77}{doi:10.4230/LIPIcs.ICALP.2025.77}.
+\bibitem{kss} H. Kaplan, S. Sapir and U. Stemmer, Load balancing under adaptive bin deletions, \emph{Proc. APPROX/RANDOM 2026}, LIPIcs 392, 54:1--54:25, \href{https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2026.54}{doi:10.4230/LIPIcs.APPROX/RANDOM.2026.54}. Also \href{https://arxiv.org/abs/2607.06211}{arXiv:2607.06211}.
+\end{thebibliography}
+\end{document}
